@@ -26,6 +26,7 @@ import { DisplayUnitsMetadata } from './unitpreferences/types'
 import { WithSecurityStrategy } from './security'
 import type { ResourcesApi } from './api/resources'
 import { ValidationError } from './api/resources/validate'
+import type { Zones } from './zones'
 
 const debug = createDebug('signalk-server:put')
 
@@ -52,6 +53,8 @@ interface PutApp extends Application {
   signalk: ConfigApp['signalk']
   handleMessage: ConfigApp['handleMessage']
   securityStrategy: WithSecurityStrategy['securityStrategy']
+  /** Unset while an external handler manages notifications */
+  zones?: Zones
   registerActionHandler?: typeof registerActionHandler
   deRegisterActionHandler?: typeof deRegisterActionHandler
 }
@@ -343,10 +346,13 @@ export function start(app: PutApp): void {
     // Remove fields that were deleted from the in-memory metadata registry
     // so they don't get re-injected via the spread below
     if (previousMeta) {
-      removeMetadataFields(
-        'vessels.self.' + metaPath,
-        Object.keys(previousMeta).filter((key) => !(key in metaValue))
+      const removed = Object.keys(previousMeta).filter(
+        (key) => !(key in metaValue)
       )
+      removeMetadataFields('vessels.self.' + metaPath, removed)
+      if (removed.includes('zones')) {
+        app.zones?.clear(metaPath as Path)
+      }
     }
     const full_meta = getMetadata('vessels.self.' + metaPath) as Record<
       string,
@@ -451,6 +457,9 @@ export function start(app: PutApp): void {
       delete metaValue[name]
 
       removeMetadataFields('vessels.self.' + metaPath, [name])
+      if (name === 'zones') {
+        app.zones?.clear(metaPath as Path)
+      }
       full_meta = metadataForBroadcast(metaPath)
 
       removeLeafMetaField(app, metaPath, name)
@@ -470,6 +479,9 @@ export function start(app: PutApp): void {
       }
 
       removeMetadataFields('vessels.self.' + metaPath, Object.keys(metaValue))
+      if ('zones' in metaValue) {
+        app.zones?.clear(metaPath as Path)
+      }
       Object.keys(metaValue).forEach((key) => {
         removeLeafMetaField(app, metaPath, key)
       })

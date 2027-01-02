@@ -67,10 +67,7 @@ export class Zones {
       //send normal notification to clear out any previous notification
       //when zones field is reset
       if (value.zones === null) {
-        this.watchers[path]?.stop()
-        delete this.watchers[path]
-        delete this.standing[path]
-        this.sendNormalDelta(path)
+        this.clear(path)
         return
       }
       if (Array.isArray(value.zones)) {
@@ -84,6 +81,18 @@ export class Zones {
         this.watchers[path]?.refresh(nameOf(path, value))
       }
     })
+  }
+
+  /**
+   * Stops watching a path and ends its notification. A metadata update that
+   * leaves zones out may come from a plugin that sets other fields only, so
+   * whoever removes a path's zones calls this.
+   */
+  clear(path: Path) {
+    this.watchers[path]?.stop()
+    delete this.watchers[path]
+    delete this.standing[path]
+    this.sendNormalDelta(path)
   }
 
   sendNormalDelta(path: Path) {

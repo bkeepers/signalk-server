@@ -684,7 +684,7 @@ class Server {
     // With management off an external handler owns notifications, and
     // legacy zone deltas would compete with it on the same paths.
     if (isManagingNotifications(app.config.settings)) {
-      new Zones(app.streambundle, (delta: Delta) =>
+      app.zones = new Zones(app.streambundle, (delta: Delta) =>
         process.nextTick(() =>
           app.handleMessage('self.notificationhandler', delta)
         )

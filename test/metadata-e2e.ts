@@ -275,6 +275,72 @@ describe('Metadata end to end', function () {
     )
   })
 
+  describe('ends the alarm of a value whose zones are removed', () => {
+    const ZONES_PATH = 'a/test/zonesRemoved'
+    const metaUrl = () => `${v1Api}/vessels/self/${ZONES_PATH}/meta`
+
+    const notificationState = async () => {
+      const response = await getV1(
+        `/vessels/self/notifications/${ZONES_PATH}/value`
+      )
+      return response.ok ? (await response.json()).state : undefined
+    }
+    const awaitNotificationState = async (state: string) => {
+      const deadline = Date.now() + REQUEST_DEADLINE_MS
+      let latest = await notificationState()
+      while (latest !== state && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, REQUEST_POLL_MS))
+        latest = await notificationState()
+      }
+      expect(latest).to.equal(state)
+    }
+
+    beforeEach(async () => {
+      await awaitPutSuccess(
+        port,
+        await selfPutV1(`${ZONES_PATH}/meta`, {
+          value: {
+            description: 'Zones to remove',
+            zones: [{ lower: 10, state: 'alarm', message: 'Too high' }]
+          }
+        })
+      )
+      await sendDelta(
+        {
+          context: 'vessels.self',
+          updates: [
+            { values: [{ path: ZONES_PATH.replaceAll('/', '.'), value: 11 }] }
+          ]
+        },
+        `http://localhost:${port}/signalk/v1/api/_test/delta`
+      )
+      await awaitNotificationState('alarm')
+    })
+
+    it('by a DELETE of the zones', async () => {
+      await awaitPutSuccess(
+        port,
+        await fetch(`${metaUrl()}/zones`, { method: 'DELETE' })
+      )
+      await awaitNotificationState('normal')
+    })
+
+    it('by a DELETE of all the metadata', async () => {
+      await awaitPutSuccess(port, await fetch(metaUrl(), { method: 'DELETE' }))
+      await awaitNotificationState('normal')
+    })
+
+    it('by a PUT of metadata without zones', async () => {
+      await awaitPutSuccess(
+        port,
+        await selfPutV1(`${ZONES_PATH}/meta`, {
+          value: { description: 'No zones' }
+        })
+      )
+      await awaitNotificationState('normal')
+    })
+  })
+
   it('allows renderer changes when security is disabled', async () => {
     const renderer = {
       name: 'SimpleHTML',
