@@ -149,6 +149,50 @@ describe('Unit Preferences', function () {
         }
       }
     })
+
+    it('keeps a custom preset already saved under a built-in name until it is deleted', async function () {
+      const name = 'nautical-metric'
+      const presetUrl = `${host}/signalk/v1/unitpreferences/presets`
+      const presetPath = path.join(
+        serverTestConfigDirectory(),
+        'unitpreferences',
+        'presets',
+        'custom',
+        `${name}.json`
+      )
+      const saved = JSON.stringify({
+        version: '1.0.0',
+        name: 'Saved earlier',
+        categories: { speed: { baseUnit: 'm/s', targetUnit: 'mph' } }
+      })
+      const servedName = async () =>
+        (await (await fetch(`${presetUrl}/${name}`)).json()).name
+
+      const builtInName = await servedName()
+      try {
+        fs.mkdirSync(path.dirname(presetPath), { recursive: true })
+        fs.writeFileSync(presetPath, saved)
+        invalidatePresetCache(name)
+        expect(await servedName()).to.equal('Saved earlier')
+
+        const put = await fetch(`${presetUrl}/custom/${name}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: saved.replace('Saved earlier', 'Updated')
+        })
+        expect(put.status).to.equal(400)
+        expect(fs.readFileSync(presetPath, 'utf-8')).to.equal(saved)
+
+        const deleted = await fetch(`${presetUrl}/custom/${name}`, {
+          method: 'DELETE'
+        })
+        expect(deleted.status).to.equal(200)
+        expect(await servedName()).to.equal(builtInName)
+      } finally {
+        fs.rmSync(presetPath, { force: true })
+        invalidatePresetCache(name)
+      }
+    })
   })
 
   describe('REST meta enrichment', function () {
