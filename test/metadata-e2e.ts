@@ -294,6 +294,22 @@ describe('Metadata end to end', function () {
       }
       expect(latest).to.equal(state)
     }
+    const sendValue = (value: number) =>
+      sendDelta(
+        {
+          context: 'vessels.self',
+          updates: [
+            { values: [{ path: ZONES_PATH.replaceAll('/', '.'), value }] }
+          ]
+        },
+        `http://localhost:${port}/signalk/v1/api/_test/delta`
+      )
+    const expectAlarmEndedForGood = async () => {
+      await awaitNotificationState('normal')
+      await sendValue(5)
+      await sendValue(11)
+      expect(await notificationState()).to.equal('normal')
+    }
 
     beforeEach(async () => {
       await awaitPutSuccess(
@@ -305,15 +321,7 @@ describe('Metadata end to end', function () {
           }
         })
       )
-      await sendDelta(
-        {
-          context: 'vessels.self',
-          updates: [
-            { values: [{ path: ZONES_PATH.replaceAll('/', '.'), value: 11 }] }
-          ]
-        },
-        `http://localhost:${port}/signalk/v1/api/_test/delta`
-      )
+      await sendValue(11)
       await awaitNotificationState('alarm')
     })
 
@@ -322,12 +330,12 @@ describe('Metadata end to end', function () {
         port,
         await fetch(`${metaUrl()}/zones`, { method: 'DELETE' })
       )
-      await awaitNotificationState('normal')
+      await expectAlarmEndedForGood()
     })
 
     it('by a DELETE of all the metadata', async () => {
       await awaitPutSuccess(port, await fetch(metaUrl(), { method: 'DELETE' }))
-      await awaitNotificationState('normal')
+      await expectAlarmEndedForGood()
     })
 
     it('by a PUT of metadata without zones', async () => {
@@ -337,7 +345,7 @@ describe('Metadata end to end', function () {
           value: { description: 'No zones' }
         })
       )
-      await awaitNotificationState('normal')
+      await expectAlarmEndedForGood()
     })
   })
 
