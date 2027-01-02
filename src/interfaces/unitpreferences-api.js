@@ -365,8 +365,7 @@ module.exports = function (app) {
       }
 
       // Prevent overwriting built-in presets
-      const builtInNames = ['metric', 'imperial-us', 'imperial-uk']
-      if (builtInNames.includes(presetName)) {
+      if (checkPresetExists(presetName)?.type === 'builtin') {
         res.status(400).json({ error: 'Cannot overwrite built-in preset' })
         return
       }

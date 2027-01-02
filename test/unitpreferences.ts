@@ -113,6 +113,42 @@ describe('Unit Preferences', function () {
         body: JSON.stringify({ activePreset: 'nautical-metric' })
       })
     })
+
+    it('refuses a custom preset named after a built-in one', async function () {
+      const presetsUrl = `${host}/signalk/v1/unitpreferences/presets`
+      const { builtIn } = await (await fetch(presetsUrl)).json()
+      expect(builtIn).to.not.have.lengthOf(0)
+      const customDir = path.join(
+        serverTestConfigDirectory(),
+        'unitpreferences',
+        'presets',
+        'custom'
+      )
+
+      for (const { name } of builtIn) {
+        try {
+          const res = await fetch(`${presetsUrl}/custom/${name}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              version: '1.0.0',
+              name: 'Not built in',
+              categories: { speed: { baseUnit: 'm/s', targetUnit: 'kn' } }
+            })
+          })
+          expect(res.status, name).to.equal(400)
+          expect((await res.json()).error).to.equal(
+            'Cannot overwrite built-in preset'
+          )
+          expect(fs.existsSync(path.join(customDir, `${name}.json`))).to.equal(
+            false
+          )
+        } finally {
+          fs.rmSync(path.join(customDir, `${name}.json`), { force: true })
+          invalidatePresetCache(name)
+        }
+      }
+    })
   })
 
   describe('REST meta enrichment', function () {
